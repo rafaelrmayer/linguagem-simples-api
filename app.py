@@ -1,8 +1,10 @@
+from pathlib import Path
 import os
 from typing import Annotated
 
 import httpx
 from fastapi import FastAPI, HTTPException
+from fastapi.responses import FileResponse
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, ValidationError
 
 Text = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
@@ -132,3 +134,8 @@ def dividir_tarefa(pedido: DividirTarefa):
         **resultado.model_dump(),
         primeiro_passo=next(iter(resultado.passos), None),
     )
+
+
+@app.get('/', include_in_schema=False)
+def demo_page():
+    return FileResponse(Path(__file__).with_name('index.html'), media_type='text/html')
