@@ -13,7 +13,7 @@ pip install -r requirements.txt
 MODO_DEMO=1 uvicorn app:app
 ```
 
-Abra http://127.0.0.1:8000/docs. O modo demo usa uma resposta fixa e aceita somente o exemplo abaixo. Ele funciona sem chave e sem enviar texto para um provedor.
+Abra http://127.0.0.1:8000/docs. O modo demo aceita textos próprios e usa regras de vocabulário e de identificação de ações. O exemplo abaixo tem uma resposta preparada. Ele funciona sem chave e sem enviar texto para um provedor.
 
 | Endpoint | Entrada | Saída |
 |---|---|---|
@@ -21,7 +21,7 @@ Abra http://127.0.0.1:8000/docs. O modo demo usa uma resposta fixa e aceita some
 | POST /v1/simplificar | `texto` e `explicar_termos` opcional | `texto_simples` e `termos` |
 | POST /v1/dividir-tarefa | `texto` | `passos`, `primeiro_passo` e `informacoes_faltantes` |
 
-Use este corpo nos dois endpoints.
+Você pode usar este exemplo nos dois endpoints.
 
 ```json
 {"texto":"Envie o formulário assinado e o comprovante até sexta-feira, às 17h."}
