@@ -1,11 +1,16 @@
+import base64
+import binascii
+import hmac
+from collections import deque
 from pathlib import Path
+import time
 import os
 import re
 from typing import Annotated
 
 import httpx
-from fastapi import FastAPI, HTTPException
-from fastapi.responses import FileResponse
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, ConfigDict, StringConstraints, ValidationError
 
 Text = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
@@ -45,6 +50,47 @@ class Plano(Passos):
 
 
 app = FastAPI(title="API de Linguagem Simples", version="0.1.0")
+
+# This pilot uses one Render instance. The request budget is reset on restart.
+pilot_calls = deque()
+
+
+@app.middleware("http")
+async def protect_pilot(request: Request, call_next):
+    if os.getenv("MODO_PILOTO") != "1":
+        return await call_next(request)
+
+    password = os.getenv("PILOT_PASSWORD", "")
+    if len(password) < 16:
+        return JSONResponse({"detail": "Piloto ainda não configurado."}, status_code=503)
+
+    scheme, _, encoded = request.headers.get("authorization", "").partition(" ")
+    try:
+        user, _, supplied = base64.b64decode(encoded, validate=True).partition(b":")
+    except (ValueError, binascii.Error):
+        user, supplied = b"", b""
+    if scheme.lower() != "basic" or user != b"piloto" or not hmac.compare_digest(
+        supplied, password.encode("utf-8")
+    ):
+        return JSONResponse(
+            {"detail": "Acesso restrito ao piloto."}, status_code=401,
+            headers={"WWW-Authenticate": 'Basic realm="Linguagem Simples", charset="UTF-8"'},
+        )
+
+    if request.method == "POST" and request.url.path.rstrip("/") in {
+        "/v1/simplificar", "/v1/dividir-tarefa"
+    }:
+        now = time.monotonic()
+        while pilot_calls and pilot_calls[0] <= now - 86400:
+            pilot_calls.popleft()
+        if len(pilot_calls) >= 30:
+            return JSONResponse(
+                {"detail": "O piloto atingiu o limite de 30 pedidos em 24 horas."},
+                status_code=429,
+            )
+        pilot_calls.append(now)
+    return await call_next(request)
+
 
 EXEMPLO = "Envie o formulário assinado e o comprovante até sexta-feira, às 17h."
 REGRAS = (
