@@ -62,8 +62,7 @@ async function loadMode() {
     if (!response.ok) return;
     const {modo} = await response.json();
     if (modo === 'demo') {
-      field.readOnly = true;
-      document.querySelector('#modo').textContent = 'Modo demonstração. Use o exemplo fictício abaixo.';
+      document.querySelector('#modo').textContent = 'Demonstração com regras simples. Edite o exemplo ou cole seu próprio texto.';
     }
   } catch {
     document.querySelector('#modo').textContent = 'O modo da API não pôde ser consultado.';
@@ -102,7 +101,7 @@ form.addEventListener('submit', async event => {
         const list = append('ol', '');
         data.passos.forEach(step => append('li', step, list));
       } else {
-        append('p', 'Nenhuma ação explícita foi encontrada.');
+        append('p', 'Nenhum passo foi identificado. Tente escrever uma ação por linha, como “Abra o arquivo”.');
       }
       if (data.informacoes_faltantes.length) {
         append('strong', 'Informações que faltam');
