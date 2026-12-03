@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Linguagem Simples</title>
+<style>
+:root{color-scheme:light;--ink:#18251f;--muted:#4a5d53;--green:#17523e;--line:#c9d8ce;--paper:#fbfdf9}
+*{box-sizing:border-box}body{margin:0;background:#e8efe8;color:var(--ink);font:1rem/1.55 system-ui,sans-serif}
+header,main{max-width:1080px;margin:auto;padding-inline:clamp(18px,5vw,48px)}
+header{display:flex;justify-content:space-between;align-items:center;gap:16px;padding-block:22px;border-bottom:1px solid var(--line);color:var(--green)}
+header a{color:inherit;text-underline-offset:4px}
+main{padding-block:clamp(32px,8vw,82px)}h1,h2,p{margin:0}
+h1{font:clamp(2.8rem,8vw,6rem)/1 Georgia,serif;letter-spacing:-.06em}
+.intro{color:var(--muted);max-width:54ch;margin:18px 0 32px}
+.workspace{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+section,form{min-width:0;padding:clamp(20px,4vw,36px);border:1px solid var(--line);border-radius:22px;background:var(--paper)}
+section{background:#f2f7ef}h2,label{font-size:1.15rem;font-weight:700}
+textarea{display:block;width:100%;margin:12px 0 18px;min-height:130px;resize:vertical;padding:14px;border:1px solid #8ea69a;border-radius:12px;background:white;color:inherit;font:inherit}
+small{display:block;color:var(--muted);font-size:.94rem;margin-top:7px}
+.actions{display:flex;gap:9px;flex-wrap:wrap}
+button{font:inherit;font-weight:650;border:1px solid var(--green);color:white;background:var(--green);border-radius:10px;padding:9px 14px;cursor:pointer}
+button+button{background:transparent;color:var(--green)}button:disabled{opacity:.55;cursor:wait}
+:focus-visible{outline:3px solid #3664b8;outline-offset:4px}
+#resultado{overflow-wrap:anywhere;margin-top:14px}#resultado p+p,#resultado ul{margin-top:14px}ol,ul{padding-left:1.5rem}li+li{margin-top:6px}
+@media(max-width:720px){.workspace{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<header><strong>Linguagem Simples</strong><a href="/docs">Documentação da API</a></header>
+<main>
+<h1>Entenda por<br>onde começar.</h1>
+<p class="intro">Simplifique uma mensagem ou transforme uma instrução em passos.</p>
+<div class="workspace">
+<form id="form">
+<label for="texto">Texto para adaptar</label>
+<small id="modo"></small>
+<textarea id="texto" maxlength="6000" aria-describedby="modo" required></textarea>
+<div class="actions">
+<button type="submit" value="simplificar">Simplificar texto</button>
+<button type="submit" value="dividir-tarefa">Dividir em passos</button>
+</div>
+</form>
+<section aria-labelledby="titulo-resultado">
+<h2 id="titulo-resultado">Resultado</h2>
+<div id="resultado" role="status">Escolha uma das opções para ver o resultado aqui.</div>
+</section>
+</div>
+</main>
+<script>
+const form = document.querySelector('#form');
+const field = document.querySelector('#texto');
+const result = document.querySelector('#resultado');
+const buttons = [...form.querySelectorAll('button')];
+field.value = 'Envie o formulário assinado e o comprovante até sexta-feira, às 17h.';
+
+async function loadMode() {
+  try {
+    const response = await fetch('/health');
+    if (!response.ok) return;
+    const {modo} = await response.json();
+    if (modo === 'demo') {
+      field.readOnly = true;
+      document.querySelector('#modo').textContent = 'Modo demonstração. Use o exemplo fictício abaixo.';
+    }
+  } catch {
+    document.querySelector('#modo').textContent = 'O modo da API não pôde ser consultado.';
+  }
+}
+loadMode();
+
+function append(tag, text, parent = result) {
+  const node = document.createElement(tag);
+  node.textContent = text;
+  parent.append(node);
+  return node;
+}
+
+form.addEventListener('submit', async event => {
+  event.preventDefault();
+  const action = event.submitter?.value ?? 'simplificar';
+  result.textContent = 'Preparando o resultado…';
+  buttons.forEach(button => button.disabled = true);
+  try {
+    const response = await fetch('/v1/' + action, {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({texto: field.value})
+    });
+    const data = await response.json();
+    if (!response.ok) {
+      throw new Error(typeof data.detail === 'string' ? data.detail : 'Confira o texto e tente novamente.');
+    }
+    result.replaceChildren();
+    if (action === 'simplificar') {
+      append('p', data.texto_simples);
+    } else {
+      if (data.primeiro_passo) append('strong', 'Primeiro passo: ' + data.primeiro_passo);
+      if (data.passos.length) {
+        const list = append('ol', '');
+        data.passos.forEach(step => append('li', step, list));
+      } else {
+        append('p', 'Nenhuma ação explícita foi encontrada.');
+      }
+      if (data.informacoes_faltantes.length) {
+        append('strong', 'Informações que faltam');
+        const missing = append('ul', '');
+        data.informacoes_faltantes.forEach(item => append('li', item, missing));
+      }
+    }
+  } catch (error) {
+    result.textContent = error.message || 'Não foi possível consultar a API.';
+  } finally {
+    buttons.forEach(button => button.disabled = false);
+  }
+});
+</script>
+</body>
+</html>
