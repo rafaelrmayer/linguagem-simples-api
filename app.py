@@ -1,11 +1,12 @@
 from pathlib import Path
 import os
+import re
 from typing import Annotated
 
 import httpx
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints, ValidationError
+from pydantic import BaseModel, ConfigDict, StringConstraints, ValidationError
 
 Text = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
 InputText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=6000)]
@@ -54,11 +55,61 @@ REGRAS = (
 )
 
 
+SUBSTITUICOES = {
+    "encaminhar": "enviar",
+    "encaminhe": "envie",
+    "comparecer": "ir",
+    "conforme solicitado": "como pedido",
+    "efetuar": "fazer",
+    "efetue": "faça",
+    "posteriormente": "depois",
+    "previamente": "antes",
+    "mediante": "com",
+}
+EXPRESSAO = re.compile(
+    r"\b(?:" + "|".join(map(re.escape, SUBSTITUICOES)) + r")\b", re.IGNORECASE
+)
+SEPARADOR = re.compile(r"[\r\n]+|(?<=[.!?;])\s+")
+INICIO_ACAO = re.compile(
+    r"^(?:(?:primeiro|depois|em seguida|por fim),?\s+)?(?:não\s+)?"
+    r"(?:abra|acesse|anexe|assine|clique|confira|copie|entregue|envie|faça|"
+    r"guarde|leia|marque|pague|pegue|preencha|procure|salve|separe|verifique|"
+    r"abrir|acessar|anexar|assinar|clicar|conferir|copiar|entregar|enviar|fazer|"
+    r"guardar|ler|marcar|pagar|pegar|preencher|procurar|salvar|separar|verificar)\b",
+    re.IGNORECASE,
+)
+
+
+def simplificar_demo(texto):
+    def trocar(item):
+        original = item.group()
+        simples = SUBSTITUICOES[original.lower()]
+        if original.isupper():
+            return simples.upper()
+        if original[0].isupper():
+            return simples.capitalize()
+        return simples
+
+    return EXPRESSAO.sub(trocar, texto)
+
+
+def adaptar_demo(pedido, exemplo):
+    if pedido.texto == EXEMPLO:
+        return exemplo
+    texto = simplificar_demo(pedido.texto)
+    if isinstance(pedido, Simplificar):
+        return TextoSimples(texto_simples=texto, termos=[])
+    trechos = (re.sub(r"^\s*(?:[-•]\s+|\d+[.)]\s+)", "", trecho).strip()
+               for trecho in SEPARADOR.split(texto))
+    return Passos(
+        passos=[trecho for trecho in trechos if INICIO_ACAO.match(trecho)],
+        informacoes_faltantes=[],
+    )
+
+
 def consulta(pedido, formato, instrucao, exemplo):
     if os.getenv("MODO_DEMO") == "1":
-        if pedido.texto != EXEMPLO:
-            raise HTTPException(422, "O modo demonstração aceita apenas o exemplo do README.")
-        return exemplo
+        return adaptar_demo(pedido, exemplo)
     chave = os.getenv("OPENAI_API_KEY")
     modelo = os.getenv("OPENAI_MODEL")
     if not chave or not modelo:
