@@ -126,6 +126,30 @@ INICIO_ACAO = re.compile(
 )
 
 
+INTRODUCAO_ACAO = re.compile(r"^(?:para|caso|se|quando|somente se|apenas se)\b", re.IGNORECASE)
+CONDICAO = re.compile(r"^(?:caso|se|quando|somente se|apenas se|exceto|salvo)\b", re.IGNORECASE)
+REGRA_COMPLEMENTAR = re.compile(
+    r"^(?:(?:o\s+)?prazo|(?:a\s+)?data limite)\b|\b(?:será|serão|só|somente|apenas)\b.*\b(?:se|após|depois de)\b",
+    re.IGNORECASE,
+)
+
+
+def passos_demo(texto):
+    passos = []
+    for trecho in SEPARADOR.split(texto):
+        trecho = re.sub(r"^\s*(?:[-•]\s+|\d+[.)]\s+)", "", trecho).strip()
+        _, virgula, instrucao = trecho.partition(",")
+        acao = INICIO_ACAO.match(trecho) or (
+            virgula and INTRODUCAO_ACAO.match(trecho) and INICIO_ACAO.match(instrucao.lstrip())
+        )
+        # Keep restrictive clauses alongside the action they qualify.
+        if passos and (CONDICAO.match(trecho) or (not acao and REGRA_COMPLEMENTAR.search(trecho))):
+            passos[-1] += " " + trecho
+        elif acao:
+            passos.append(trecho)
+    return passos
+
+
 def simplificar_demo(texto):
     def trocar(item):
         original = item.group()
@@ -145,12 +169,7 @@ def adaptar_demo(pedido, exemplo):
     texto = simplificar_demo(pedido.texto)
     if isinstance(pedido, Simplificar):
         return TextoSimples(texto_simples=texto, termos=[])
-    trechos = (re.sub(r"^\s*(?:[-•]\s+|\d+[.)]\s+)", "", trecho).strip()
-               for trecho in SEPARADOR.split(texto))
-    return Passos(
-        passos=[trecho for trecho in trechos if INICIO_ACAO.match(trecho)],
-        informacoes_faltantes=[],
-    )
+    return Passos(passos=passos_demo(texto), informacoes_faltantes=[])
 
 
 def consulta(pedido, formato, instrucao, exemplo):
